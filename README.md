@@ -133,10 +133,11 @@ ANTHROPIC_API_KEY=sua_chave
 
 Como funciona:
 
-- Navegar entre telas, concluir ou desfazer meta, `/help` e pedidos de excluir ou sincronizar continuam no agente local, sem chamar a IA.
+- Navegar entre telas ("abre metas"), concluir ou desfazer meta, `/help` e pedidos de excluir ou sincronizar continuam no agente local, sem chamar a IA. Se o pedido de tela vier com uma pergunta ("mostra meus lançamentos do Uber"), vai para a IA, que abre a tela e responde.
 - As demais perguntas vão para `POST /api/clara/chat`. O servidor dá ao modelo ferramentas **somente leitura**: visão geral (contas, investimentos, metas, recorrências), busca de lançamentos com filtros, gastos por categoria num intervalo, os cartões visuais do chat e abrir uma tela. A IA não cria, edita nem exclui registros.
 - **Privacidade:** a pergunta, o histórico recente da conversa e o resultado das ferramentas (descrições, valores, datas, nomes de contas e metas) são enviados à API da Anthropic. A chave fica no servidor. Use a IA só se estiver de acordo com isso; no modo **Dados fictícios** apenas dados de exemplo são enviados.
 - Se a chamada falhar (sem rede, chave inválida, limite de uso), a Clara responde pelo agente local e avisa.
+- **Limite de uso:** no máximo 10 perguntas por minuto e 200 por dia, para proteger a chave (por exemplo, com `ALLOW_LAN_ACCESS`). Ajuste com `CLARA_AI_MAX_PER_MINUTE` e `CLARA_AI_MAX_PER_DAY`. A contagem fica na memória do servidor: reiniciar zera o dia, e na Vercel cada instância conta separado.
 - Opcionais: `CLARA_AI_MODEL` (padrão `claude-opus-5-5`) e `CLARA_AI_EFFORT` (`low`, `medium` ou `high`; padrão `medium`). Recusas do modelo por política usam o fallback padrão do servidor da Anthropic.
 
 ### Configurar o Logo.dev (opcional)

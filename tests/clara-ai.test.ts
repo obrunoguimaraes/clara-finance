@@ -10,7 +10,8 @@ import {
   showCardInput,
   spendByCategory,
 } from "../src/lib/clara-ai-tools";
-import { isLocalIntent } from "../src/lib/clara-mock-agent";
+import { isLocalIntent, isPureNavigation } from "../src/lib/clara-mock-agent";
+import { createClaraAiLimiter } from "../src/lib/clara-ai-limit";
 
 function tx(partial: Partial<Transaction> & Pick<Transaction, "id">): Transaction {
   return {
@@ -174,4 +175,63 @@ test("ações de interface ficam no agente local; perguntas podem ir para a IA",
   ]) {
     assert.equal(isLocalIntent(ai), false, ai);
   }
+});
+
+test("navegação pura fica local; navegação com pergunta vai para a IA", () => {
+  for (const pure of [
+    "abre metas",
+    "me leva pra visão geral",
+    "Abre a tela de lançamentos, por favor",
+    "quero ir pra investimentos",
+    "volta pra Clara",
+  ]) {
+    assert.equal(isPureNavigation(pure), true, pure);
+    assert.equal(isLocalIntent(pure), true, pure);
+  }
+  for (const mixed of [
+    "mostra meus lançamentos do uber",
+    "abre contas e me diz o saldo",
+    "abre metas e me fala quanto falta pra viagem",
+  ]) {
+    assert.equal(isPureNavigation(mixed), false, mixed);
+    assert.equal(isLocalIntent(mixed), false, mixed);
+  }
+});
+
+test("limite por minuto recusa o excesso e libera depois de 60 s", () => {
+  let now = 1_000_000;
+  const limiter = createClaraAiLimiter({
+    perMinute: 2,
+    perDay: 100,
+    now: () => now,
+    today: () => "2026-11-30",
+  });
+  assert.equal(limiter.take().ok, true);
+  now += 1_000;
+  assert.equal(limiter.take().ok, true);
+  const blocked = limiter.take();
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.ok === false && blocked.reason, "minute");
+  assert.equal(blocked.ok === false && blocked.retryAfterSeconds, 59);
+  now += 59_000;
+  assert.equal(limiter.take().ok, true);
+});
+
+test("limite diário recusa até virar o dia e recusas não contam", () => {
+  let day = "2026-11-30";
+  let now = 0;
+  const limiter = createClaraAiLimiter({
+    perMinute: 100,
+    perDay: 2,
+    now: () => (now += 120_000),
+    today: () => day,
+  });
+  assert.equal(limiter.take().ok, true);
+  assert.equal(limiter.take().ok, true);
+  for (let i = 0; i < 3; i++) {
+    const blocked = limiter.take();
+    assert.equal(blocked.ok === false && blocked.reason, "day");
+  }
+  day = "2026-12-01";
+  assert.equal(limiter.take().ok, true);
 });
