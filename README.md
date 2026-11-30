@@ -117,6 +117,28 @@ CLARA_XTTS_WITH_DEV=true
 
 Sem `NEXT_PUBLIC_CLARA_XTTS=true`, o modo voz não chama o XTTS. O modelo XTTS é pesado (~2 GB) e usa CPU/GPU local; na primeira execução pode demorar a baixar.
 
+### Clara com IA (opcional)
+
+Por padrão a Clara é um agente local: reconhece um conjunto fixo de perguntas e não envia nada para fora. Com a IA ligada, ela passa a responder perguntas livres sobre os seus dados ("quanto gastei com iFood nos últimos 3 meses?", "estou gastando mais que no mês passado?") usando o Claude, da Anthropic.
+
+1. Crie uma chave em [platform.claude.com](https://platform.claude.com/settings/keys).
+2. Em `.env.local`:
+
+```dotenv
+CLARA_AI=true
+ANTHROPIC_API_KEY=sua_chave
+```
+
+3. Reinicie o app.
+
+Como funciona:
+
+- Navegar entre telas, concluir ou desfazer meta, `/help` e pedidos de excluir ou sincronizar continuam no agente local, sem chamar a IA.
+- As demais perguntas vão para `POST /api/clara/chat`. O servidor dá ao modelo ferramentas **somente leitura**: visão geral (contas, investimentos, metas, recorrências), busca de lançamentos com filtros, gastos por categoria num intervalo, os cartões visuais do chat e abrir uma tela. A IA não cria, edita nem exclui registros.
+- **Privacidade:** a pergunta, o histórico recente da conversa e o resultado das ferramentas (descrições, valores, datas, nomes de contas e metas) são enviados à API da Anthropic. A chave fica no servidor. Use a IA só se estiver de acordo com isso; no modo **Dados fictícios** apenas dados de exemplo são enviados.
+- Se a chamada falhar (sem rede, chave inválida, limite de uso), a Clara responde pelo agente local e avisa.
+- Opcionais: `CLARA_AI_MODEL` (padrão `claude-opus-5-5`) e `CLARA_AI_EFFORT` (`low`, `medium` ou `high`; padrão `medium`). Recusas do modelo por política usam o fallback padrão do servidor da Anthropic.
+
 ### Configurar o Logo.dev (opcional)
 
 O Logo.dev fornece logos de instituições, estabelecimentos e algumas empresas exibidas no painel de mercado. O aplicativo funciona sem essa integração: o demo e o preview usam PNGs locais em `public/institutions`, `public/merchants` e `public/market` (regeneráveis com `scripts/download-demo-logos.mjs`). O símbolo do Sicredi continua sendo o arquivo oficial da marca.

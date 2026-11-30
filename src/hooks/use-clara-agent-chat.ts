@@ -16,11 +16,67 @@ import {
   type ClaraChatMessage,
 } from "@/lib/clara-chat-session";
 import {
+  isLocalIntent,
+  openViewSteps,
   runClaraMock,
   wantsClearChat,
+  type ClaraMockInput,
+  type ClaraMockResult,
   type ClaraView,
 } from "@/lib/clara-mock-agent";
 import type { FinanceData } from "@/lib/types";
+
+/** null = ainda não sabemos se o servidor tem a Clara com IA ligada. */
+let claraAiAvailable: boolean | null = null;
+
+type ChatTurn = { role: "user" | "assistant"; text: string };
+
+/**
+ * Ações de interface ficam no agente local. Perguntas vão para a Clara com IA
+ * quando o servidor a tiver ligada (CLARA_AI=true); senão, agente local.
+ */
+async function runClara(
+  input: ClaraMockInput,
+  history: ChatTurn[],
+): Promise<ClaraMockResult> {
+  if (claraAiAvailable === false || isLocalIntent(input.message)) {
+    return runClaraMock(input);
+  }
+  try {
+    const response = await fetch(`/api/clara/chat?mode=${input.data.mode}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: history, currentView: input.currentView }),
+    });
+    if (response.status === 503) {
+      claraAiAvailable = false;
+      return runClaraMock(input);
+    }
+    const body = (await response.json()) as {
+      reply?: string;
+      card?: ClaraMockResult["card"];
+      view?: ClaraView;
+      error?: string;
+    };
+    if (!response.ok || !body.reply) {
+      throw new Error(body.error || "A Clara com IA não respondeu agora.");
+    }
+    claraAiAvailable = true;
+    return {
+      reply: body.reply,
+      card: body.card,
+      view: body.view,
+      steps: body.view ? openViewSteps(body.view) : undefined,
+    };
+  } catch (error) {
+    const local = await runClaraMock(input);
+    const reason =
+      error instanceof Error ? error.message : "A Clara com IA falhou.";
+    return { ...local, reply: `${reason} Respondi pelo modo simples.
+
+${local.reply}` };
+  }
+}
 
 function nextId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -122,12 +178,23 @@ export function useClaraAgentChat({
       appendClaraChatMessages(userMessage);
       setClaraPending(true);
       try {
-        const result = await runClaraMock({
-          message: text,
-          data,
-          currentView,
-          lastUndo: store.lastUndo,
-        });
+        const history: ChatTurn[] = [
+          ...store.messages.flatMap((row) =>
+            (row.role === "user" || row.role === "assistant") && row.text
+              ? [{ role: row.role, text: row.text.slice(0, 4000) }]
+              : [],
+          ),
+          { role: "user" as const, text: text.slice(0, 4000) },
+        ];
+        const result = await runClara(
+          {
+            message: text,
+            data,
+            currentView,
+            lastUndo: store.lastUndo,
+          },
+          history,
+        );
         const assistantMessage: ClaraChatMessage = {
           id: nextId(),
           role: "assistant",
@@ -233,6 +300,7 @@ export function useClaraAgentChat({
       onNavigate,
       runUiSteps,
       store.lastUndo,
+      store.messages,
       store.pending,
     ],
   );

@@ -266,7 +266,7 @@ function viewLabel(view: ClaraView) {
 }
 
 /** UI SDK: press the sidebar control registered as `Abrir {tela}`. */
-function openViewSteps(view: ClaraView): AgentStep[] | undefined {
+export function openViewSteps(view: ClaraView): AgentStep[] | undefined {
   if (view === "clara") return undefined;
   return [{ ref: `Abrir ${viewLabel(view)}`, action: "press" }];
 }
@@ -367,6 +367,25 @@ export function wantsUndo(message: string) {
     /\b(desfazer|desfa[cç]a|desfaz|undo|voltar\s+atr[aá]s|reverter)\b/i.test(
       message,
     ) || /^\/undo\b/i.test(message.trim())
+  );
+}
+
+/**
+ * Pedidos que ficam sempre no agente local: mexem na interface (navegar,
+ * concluir meta, desfazer), mostram a ajuda ou são recusados por segurança.
+ * O resto pode ir para a Clara com IA, quando ligada.
+ */
+export function isLocalIntent(message: string) {
+  const text = message.trim();
+  return (
+    !text ||
+    text.startsWith("/") ||
+    destructiveRequest(text) ||
+    wantsHelp(text) ||
+    wantsUndo(text) ||
+    wantsCompleteGoal(text) ||
+    wantsFocusComposer(text) ||
+    matchOpenView(text) !== null
   );
 }
 
