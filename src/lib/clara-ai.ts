@@ -15,7 +15,7 @@ import {
 } from "@/lib/clara-ai-tools";
 import { CLARA_PERSONA, type ClaraView } from "@/lib/clara-mock-agent";
 import { localDate } from "@/lib/format";
-import type { FinanceData } from "@/lib/types";
+import type { FinanceData, Mode } from "@/lib/types";
 
 /**
  * Clara com modelo de linguagem (Claude). Opt-in por CLARA_AI=true.
@@ -56,7 +56,7 @@ export type ClaraAiResult = {
 
 const SYSTEM_PROMPT = `${CLARA_PERSONA}
 
-Você conversa dentro do Clara Finance, app local de finanças pessoais. Responda sobre os dados da pessoa usando as ferramentas: nunca chute valores, datas ou nomes. Se a ferramenta não trouxer o dado, diga que não encontrou.
+Você conversa dentro do Clara Finance, app local de finanças. Ele tem dois espaços com dados reais: o pessoal e o da empresa da pessoa. A primeira linha de cada pergunta diz qual está aberto. No espaço da empresa, os números são da empresa: entradas são receitas, saídas são despesas, e o resultado do mês é o lucro de caixa. Não misture os espaços nem compare com o outro, porque você só enxerga o aberto. Responda sobre os dados usando as ferramentas: nunca chute valores, datas ou nomes. Se a ferramenta não trouxer o dado, diga que não encontrou.
 
 Ferramentas:
 - visao_geral: contas, investimentos, metas, recorrências, categorias e conexões.
@@ -165,12 +165,19 @@ function withStatus<
 
 function buildMessages(
   request: ClaraChatRequest,
+  mode: Mode,
 ): Anthropic.Beta.BetaMessageParam[] {
   const history = request.messages.slice(-MAX_HISTORY);
   // A API exige que a conversa comece pelo usuário.
   const start = history.findIndex((row) => row.role === "user");
   const rows = start < 0 ? [] : history.slice(start);
-  const context = `[Hoje: ${localDate()}. Tela aberta: ${request.currentView ?? "desconhecida"}.]`;
+  const space =
+    mode === "business"
+      ? "empresa"
+      : mode === "demo"
+        ? "dados fictícios"
+        : "pessoal";
+  const context = `[Espaço: ${space}. Hoje: ${localDate()}. Tela aberta: ${request.currentView ?? "desconhecida"}.]`;
   // Contexto volátil vai na última mensagem, depois do prefixo cacheável.
   return rows.map((row, index) => ({
     role: row.role,
@@ -204,7 +211,7 @@ export async function runClaraAi(
     cache_control: { type: "ephemeral" },
     system: SYSTEM_PROMPT,
     tools: buildTools(data, out, onStatus),
-    messages: buildMessages(request),
+    messages: buildMessages(request, data.mode),
   });
 
   let final: Anthropic.Beta.BetaMessage | null = null;

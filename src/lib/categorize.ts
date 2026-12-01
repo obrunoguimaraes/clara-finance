@@ -65,6 +65,54 @@ export const categoryImages: Record<string, string> = {
   Outros: "outros",
 };
 
+/**
+ * Categorias iniciais do espaço da empresa. As que repetem nomes da
+ * taxonomia (Transferências, Sem categoria, Taxas...) herdam cor, imagem e
+ * a chave de taxonomia usada na importação.
+ */
+export const businessCategoryNames = [
+  "Receita de serviços",
+  "Outras receitas",
+  "Impostos",
+  "Pró-labore",
+  "Folha e encargos",
+  "Fornecedores",
+  "Software",
+  "Aluguel e escritório",
+  "Contabilidade",
+  "Marketing",
+  "Taxas",
+  "Transporte",
+  "Alimentação",
+  "Investimentos",
+  "Transferências",
+  "Sem categoria",
+] as const;
+
+const businessColors: Record<string, string> = {
+  "Receita de serviços": "#16A34A",
+  "Outras receitas": "#34D399",
+  Impostos: "#DC2626",
+  "Pró-labore": "#F59E0B",
+  "Folha e encargos": "#EA580C",
+  Fornecedores: "#0EA5E9",
+  "Aluguel e escritório": "#3B82F6",
+  Contabilidade: "#6366F1",
+  Marketing: "#EC4899",
+};
+
+export const businessCategorySeed = businessCategoryNames.map(
+  (name, index) => ({
+    name,
+    color: businessColors[name] || categoryColors[name] || "#737373",
+    imageSlug: categoryImages[name] || null,
+    sortOrder: index,
+    taxonomyKey: (taxonomyCategories as readonly string[]).includes(name)
+      ? name
+      : null,
+  }),
+);
+
 /** Seed inicial da tabela `categories` (cor hex e imagem opcional). */
 export const defaultCategorySeed = taxonomyCategories.map((name, index) => ({
   name,

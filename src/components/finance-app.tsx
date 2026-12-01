@@ -47,6 +47,8 @@ import {
   claraAgentHasStarted,
   dockClaraAgentToFloat,
   restoreClaraAgentInline,
+  setClaraChatMessages,
+  setClaraLastUndo,
 } from "@/lib/clara-chat-session";
 import dynamic from "next/dynamic";
 import type { FormState, Mutate } from "./finance-form";
@@ -189,7 +191,10 @@ export function FinanceApp() {
     "clara-demo-enabled",
     process.env.NEXT_PUBLIC_DEMO_DEFAULT === "true" ? "true" : "false",
   );
-  const mode = demoEnabled === "true" ? "demo" : "personal";
+  // Espaço com dados reais: pessoal ou empresa. Dados fictícios têm prioridade.
+  const [space, saveSpace] = usePreference("clara-space", "personal");
+  const realSpace = space === "business" ? "business" : "personal";
+  const mode = demoEnabled === "true" ? "demo" : realSpace;
   const dark = theme === "dark";
   const setDark = (update: (value: boolean) => boolean) =>
     saveTheme(update(dark) ? "dark" : "light");
@@ -410,13 +415,22 @@ export function FinanceApp() {
     [mode],
   );
   function changeMode(next: string) {
-    if (syncing || (next !== "personal" && next !== "demo")) return;
+    if (
+      syncing ||
+      next === mode ||
+      (next !== "personal" && next !== "demo" && next !== "business")
+    )
+      return;
     setForm(null);
     setData(null);
     setError("");
     setCategory("all");
     setQuery("");
     setCategoryView({ view: "categories", categoryId: "all" });
+    // A conversa com a Clara não atravessa espaços.
+    setClaraChatMessages([]);
+    setClaraLastUndo(null);
+    if (next !== "demo") saveSpace(next);
     saveDemoEnabled(next === "demo" ? "true" : "false");
   }
   async function sync() {
@@ -426,7 +440,7 @@ export function FinanceApp() {
     }
     setSyncing(true);
     try {
-      const response = await fetch("/api/pluggy/sync?mode=personal", {
+      const response = await fetch(`/api/pluggy/sync?mode=${mode}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: "{}",
@@ -584,6 +598,16 @@ export function FinanceApp() {
                 </button>
               </div>
               <CommandTrigger onOpen={() => setCommandOpen(true)} />
+              <MotionSegmentedControl
+                className="space-switch"
+                label="Espaço"
+                value={mode === "demo" ? "" : mode}
+                onChange={(next) => changeMode(next)}
+                options={[
+                  ["personal", "Pessoal"],
+                  ["business", "Empresa"],
+                ]}
+              />
             </div>
             <ScrollFade
               className="sidebar-nav-scroll"
@@ -725,7 +749,7 @@ export function FinanceApp() {
                     openForm={setForm}
                     syncing={syncing}
                     onDemoChange={(enabled) =>
-                      changeMode(enabled ? "demo" : "personal")
+                      changeMode(enabled ? "demo" : realSpace)
                     }
                   />
                 )}

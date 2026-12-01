@@ -19,7 +19,11 @@ import type {
 } from "./types";
 import { planForMonth, shiftMonth } from "./analytics";
 import { repairAccountInstitutions } from "./accounts";
-import { cleanTransactionDescription, defaultCategorySeed } from "./categorize";
+import {
+  businessCategorySeed,
+  cleanTransactionDescription,
+  defaultCategorySeed,
+} from "./categorize";
 import { initializeCategoryRules, listCategoryRules } from "./category-rules";
 import {
   listRecurrings,
@@ -68,7 +72,7 @@ export function listPlanMonths(
   return plans;
 }
 
-const SCHEMA_VERSION = 43;
+const SCHEMA_VERSION = 44;
 const globalDb = globalThis as unknown as {
   financeDb?: Database.Database;
   financeDbSchemaVersion?: number;
@@ -1317,9 +1321,88 @@ export function db() {
         .prepare("INSERT INTO schema_migrations(version) VALUES(43)")
         .run();
     })();
+  if (
+    !database.prepare("SELECT 1 FROM schema_migrations WHERE version=44").get()
+  )
+    addBusinessSpace(database);
   globalDb.financeDb = database;
   globalDb.financeDbSchemaVersion = SCHEMA_VERSION;
   return database;
+}
+
+/**
+ * Espaço da empresa: libera o modo 'business' nas tabelas com CHECK de modo,
+ * cria o planejamento vazio e as categorias iniciais. Sem dados fictícios.
+ */
+function addBusinessSpace(database: Database.Database) {
+  const tableSql = (name: string) =>
+    (
+      database
+        .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?")
+        .get(name) as { sql: string } | undefined
+    )?.sql ?? "";
+  database.transaction(() => {
+    if (!tableSql("category_rules").includes("'business'"))
+      database.exec(`
+        CREATE TABLE category_rules_next (
+          id TEXT PRIMARY KEY,
+          mode TEXT NOT NULL CHECK(mode IN ('personal','demo','business')),
+          category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+          match_text TEXT NOT NULL,
+          match_key TEXT NOT NULL,
+          operator TEXT NOT NULL DEFAULT 'contains' CHECK(operator IN ('contains','equals')),
+          priority INTEGER NOT NULL DEFAULT 100 CHECK(priority BETWEEN 0 AND 9999),
+          active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+          UNIQUE(mode, operator, match_key)
+        );
+        INSERT INTO category_rules_next(id,mode,category_id,match_text,match_key,operator,priority,active)
+          SELECT id,mode,category_id,match_text,match_key,operator,priority,active FROM category_rules;
+        DROP TABLE category_rules;
+        ALTER TABLE category_rules_next RENAME TO category_rules;
+        CREATE INDEX category_rules_mode_order ON category_rules(mode, active, priority);
+        CREATE INDEX category_rules_category ON category_rules(category_id);
+      `);
+    if (!tableSql("merchant_assets").includes("'business'"))
+      database.exec(`
+        CREATE TABLE merchant_assets_next (
+          mode TEXT NOT NULL CHECK(mode IN ('personal','demo','business')),
+          match_text TEXT NOT NULL,
+          image_data TEXT NOT NULL,
+          PRIMARY KEY(mode, match_text)
+        );
+        INSERT INTO merchant_assets_next(mode,match_text,image_data)
+          SELECT mode,match_text,image_data FROM merchant_assets;
+        DROP TABLE merchant_assets;
+        ALTER TABLE merchant_assets_next RENAME TO merchant_assets;
+      `);
+    database
+      .prepare(
+        "INSERT OR IGNORE INTO plan_settings(mode, monthly_limit, fixed_cost, monthly_savings, expected_salary, expected_freelance) VALUES('business', 0, 0, 0, 0, 0)",
+      )
+      .run();
+    if (!database.prepare("SELECT 1 FROM categories WHERE mode='business'").get()) {
+      const insert = database.prepare(
+        "INSERT INTO categories(id,mode,name,color,image_slug,sort_order,taxonomy_key) VALUES(?,'business',?,?,?,?,?)",
+      );
+      for (const category of businessCategorySeed) {
+        const slug = category.name
+          .normalize("NFD")
+          .replace(/\p{M}/gu, "")
+          .toLocaleLowerCase("pt-BR")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "");
+        insert.run(
+          `business-cat-${slug}`,
+          category.name,
+          category.color,
+          category.imageSlug,
+          category.sortOrder,
+          category.taxonomyKey,
+        );
+      }
+    }
+    database.prepare("INSERT INTO schema_migrations(version) VALUES(44)").run();
+  })();
 }
 
 function removeLegacyGroups(database: Database.Database) {

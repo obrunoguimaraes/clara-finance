@@ -99,7 +99,7 @@ function localPrivateValues(root) {
         ) {
           for (const row of db
             .prepare(
-              "SELECT match_text FROM merchant_assets WHERE mode='personal'",
+              "SELECT match_text FROM merchant_assets WHERE mode<>'demo'",
             )
             .all()) {
             if (row.match_text.length >= 12) values.push(row.match_text);

@@ -425,21 +425,23 @@ async function handle(request: NextRequest, context: Context) {
             matchKey,
           );
     } else {
-      if (mode !== "personal")
-        throw new AppError("Use o modo pessoal para conectar os bancos.");
+      if (mode === "demo")
+        throw new AppError(
+          "Desative os dados fictícios para conectar os bancos.",
+        );
       const row = connectionSchema.parse(body);
       if (
         database.prepare("SELECT 1 FROM connections WHERE id=?").get(row.itemId)
       )
         throw new AppError("Esta conexão já está cadastrada.");
       const count = database
-        .prepare("SELECT count(*) AS n FROM connections WHERE mode='personal'")
+        .prepare("SELECT count(*) AS n FROM connections WHERE mode<>'demo'")
         .get() as { n: number };
       if (count.n >= 5)
         throw new AppError("O uso pessoal permite até cinco conexões.");
       database
-        .prepare("INSERT INTO connections(id,mode,name) VALUES(?,'personal',?)")
-        .run(row.itemId, row.name);
+        .prepare("INSERT INTO connections(id,mode,name) VALUES(?,?,?)")
+        .run(row.itemId, mode, row.name);
     }
     return NextResponse.json(
       { ok: true, id },

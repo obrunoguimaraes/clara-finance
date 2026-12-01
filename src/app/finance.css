@@ -66,6 +66,14 @@ button {
   gap: 22px;
   margin: 0 0 22px;
 }
+/* Troca entre o espaço pessoal e o da empresa. */
+.sidebar .space-switch {
+  margin: -8px 0 0;
+}
+.sidebar .space-switch > button {
+  padding: 6px 4px;
+  font-size: 12px;
+}
 .sidebar-demo-status {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr);

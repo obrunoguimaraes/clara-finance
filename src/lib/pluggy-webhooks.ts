@@ -61,7 +61,7 @@ export async function receivePluggyWebhook(
     // Authorization to import an institution is given by registering it in Clara.
     if (
       !database
-        .prepare("SELECT 1 FROM connections WHERE id=? AND mode='personal'")
+        .prepare("SELECT 1 FROM connections WHERE id=? AND mode<>'demo'")
         .get(itemId)
     )
       return Response.json({ received: true, ignored: true });
@@ -113,7 +113,7 @@ async function drain() {
     try {
       if (
         !database
-          .prepare("SELECT 1 FROM connections WHERE id=? AND mode='personal'")
+          .prepare("SELECT 1 FROM connections WHERE id=? AND mode<>'demo'")
           .get(event.item_id)
       ) {
         database

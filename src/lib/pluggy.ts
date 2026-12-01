@@ -12,7 +12,7 @@ import { db } from "./db";
 import { categoryFallback, listCategoryRules } from "./category-rules";
 import { AppError } from "./http";
 import { parseInstallment, reconcileRecurrings } from "./recurring";
-import type { TransactionKind } from "./types";
+import type { Mode, TransactionKind } from "./types";
 
 type RemoteAccount = {
   id: string;
@@ -315,8 +315,11 @@ async function importItem(itemId: string): Promise<SyncResult> {
       else throw error;
     }
     const connection = database
-      .prepare("SELECT name FROM connections WHERE id=?")
-      .get(itemId) as { name: string } | undefined;
+      .prepare("SELECT name, mode FROM connections WHERE id=?")
+      .get(itemId) as { name: string; mode: string } | undefined;
+    // A conexão pertence a um espaço (pessoal ou empresa); importa nele.
+    const mode: Mode =
+      connection?.mode === "business" ? "business" : "personal";
     const institution = resolveInstitution(
       item.connector?.name,
       connection?.name,
@@ -324,7 +327,7 @@ async function importItem(itemId: string): Promise<SyncResult> {
     let count = 0;
     database.transaction(() => {
       const accUpsert = database.prepare(
-        `INSERT INTO accounts(id,mode,name,institution,type,balance,currency,item_id,available_credit_limit,credit_limit) VALUES(?,'personal',?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,institution=excluded.institution,type=excluded.type,balance=excluded.balance,currency=excluded.currency,item_id=excluded.item_id,available_credit_limit=excluded.available_credit_limit,credit_limit=excluded.credit_limit`,
+        `INSERT INTO accounts(id,mode,name,institution,type,balance,currency,item_id,available_credit_limit,credit_limit) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,institution=excluded.institution,type=excluded.type,balance=excluded.balance,currency=excluded.currency,item_id=excluded.item_id,available_credit_limit=excluded.available_credit_limit,credit_limit=excluded.credit_limit`,
       );
       for (const account of accounts) {
         const available =
@@ -337,6 +340,7 @@ async function importItem(itemId: string): Promise<SyncResult> {
             : null;
         accUpsert.run(
           account.id,
+          mode,
           cleanAccountName(account, institution),
           institution,
           account.type,
@@ -348,7 +352,7 @@ async function importItem(itemId: string): Promise<SyncResult> {
         );
       }
       const txnUpsert = database.prepare(
-        `INSERT INTO transactions(id,mode,description,amount,kind,date,status,category,account_id,source,currency,installment_number,installment_total) VALUES(?,'personal',?,?,?,?,?,?,?,'pluggy',?,?,?)
+        `INSERT INTO transactions(id,mode,description,amount,kind,date,status,category,account_id,source,currency,installment_number,installment_total) VALUES(?,?,?,?,?,?,?,?,?,'pluggy',?,?,?)
          ON CONFLICT(id) DO UPDATE SET
            description=excluded.description,
            amount=excluded.amount,
@@ -362,8 +366,8 @@ async function importItem(itemId: string): Promise<SyncResult> {
 
            category=CASE WHEN transactions.user_categorized=1 OR transactions.category!='Sem categoria' THEN transactions.category ELSE excluded.category END`,
       );
-      const rules = listCategoryRules(database, "personal");
-      const fallback = categoryFallback(database, "personal");
+      const rules = listCategoryRules(database, mode);
+      const fallback = categoryFallback(database, mode);
       for (const { account, rows } of transactions)
         for (const row of rows) {
           const amount = cents(
@@ -382,6 +386,7 @@ async function importItem(itemId: string): Promise<SyncResult> {
           const installment = remoteInstallment({ ...row, description });
           txnUpsert.run(
             row.id,
+            mode,
             description,
             amount,
             kind,
@@ -411,7 +416,7 @@ async function importItem(itemId: string): Promise<SyncResult> {
         // `amount` is gross balance, not cost. Prefer `amountOriginal` when the bank sends it.
         // If Pluggy has no original, keep any cost the user typed manually.
         const invUpsert = database.prepare(
-          `INSERT INTO investments(id,mode,name,institution,type,balance,invested,currency,source,item_id) VALUES(?,'personal',?,?,?,?,?,?,'pluggy',?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,institution=excluded.institution,type=excluded.type,balance=excluded.balance,invested=COALESCE(excluded.invested,investments.invested),currency=excluded.currency,item_id=excluded.item_id`,
+          `INSERT INTO investments(id,mode,name,institution,type,balance,invested,currency,source,item_id) VALUES(?,?,?,?,?,?,?,?,'pluggy',?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,institution=excluded.institution,type=excluded.type,balance=excluded.balance,invested=COALESCE(excluded.invested,investments.invested),currency=excluded.currency,item_id=excluded.item_id`,
         );
         for (const row of investments) {
           const original =
@@ -420,6 +425,7 @@ async function importItem(itemId: string): Promise<SyncResult> {
               : null;
           invUpsert.run(
             row.id,
+            mode,
             row.name,
             institution,
             row.type,
@@ -442,7 +448,7 @@ async function importItem(itemId: string): Promise<SyncResult> {
           itemId,
         );
     })();
-    reconcileRecurrings(database, "personal");
+    reconcileRecurrings(database, mode);
     return {
       itemId,
       ok: true,
@@ -463,7 +469,7 @@ async function importItem(itemId: string): Promise<SyncResult> {
   }
 }
 let syncing = false;
-export async function syncAll() {
+export async function syncAll(mode: Mode = "personal") {
   if (syncing)
     throw new AppError("Uma sincronização já está em andamento.", 409);
   syncing = true;
@@ -472,8 +478,8 @@ export async function syncAll() {
     const database = db();
     repairAccountInstitutions(database);
     const connections = database
-      .prepare("SELECT id FROM connections WHERE mode='personal'")
-      .all() as { id: string }[];
+      .prepare("SELECT id FROM connections WHERE mode=?")
+      .all(mode) as { id: string }[];
     if (!connections.length)
       throw new AppError(
         "Adicione o itemId da sua conexão antes de sincronizar.",

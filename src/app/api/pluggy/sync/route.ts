@@ -4,9 +4,12 @@ import { syncAll } from "@/lib/pluggy";
 export async function POST(request: NextRequest) {
   try {
     guardWrite(request);
-    if (modeOf(request) !== "personal")
-      throw new AppError("A sincronização está disponível no modo pessoal.");
-    const results = await syncAll();
+    const mode = modeOf(request);
+    if (mode === "demo")
+      throw new AppError(
+        "A sincronização não está disponível nos dados fictícios.",
+      );
+    const results = await syncAll(mode);
     return NextResponse.json(
       { results },
       { status: results.every((row) => !row.ok) ? 502 : 200 },

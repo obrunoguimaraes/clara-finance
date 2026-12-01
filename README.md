@@ -168,6 +168,17 @@ Se ativar **Allowed domains only** no dashboard, cadastre os hosts usados para a
 - Contas: saldos e cartões importados, conexões e erros/estado da última sincronização.
 - Tema claro/escuro, ocultação de valores e navegação responsiva.
 - SQLite com WAL, migrações versionadas, chaves estrangeiras e valores inteiros em centavos.
+- Espaços **Pessoal** e **Empresa**, com troca no topo da barra lateral.
+
+## Espaço da empresa
+
+O seletor **Pessoal | Empresa**, no topo da barra lateral, alterna entre dois conjuntos de dados reais no mesmo banco. Lançamentos, contas, conexões, categorias, regras, metas, investimentos e planejamento de um espaço não aparecem no outro. **Dados fictícios** continua separado dos dois e tem prioridade quando ligado.
+
+- O espaço da empresa começa vazio, com categorias próprias: Receita de serviços, Outras receitas, Impostos, Pró-labore, Folha e encargos, Fornecedores, Aluguel e escritório, Contabilidade, Marketing e as genéricas (Software, Taxas, Transferências, Sem categoria...). Todas podem ser editadas.
+- O painel é o mesmo do pessoal. O resultado do mês (entradas menos saídas) corresponde ao lucro de caixa da empresa.
+- Conexões da Pluggy pertencem ao espaço em que foram cadastradas, e a sincronização grava os dados nele. O limite de cinco conexões do uso pessoal vale para os dois espaços somados. Confirme no Meu Pluggy se o banco da empresa (conta CNPJ) está disponível; sem isso, registre os lançamentos manualmente.
+- A Clara com IA sabe qual espaço está aberto e consulta só os dados dele. Trocar de espaço limpa a conversa.
+- Ainda é um app de uma pessoa, sem login: o espaço da empresa é para você analisar o dinheiro da empresa, não para a equipe operar.
 
 ## Conectar o Meu Pluggy (uso pessoal)
 
