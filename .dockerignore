@@ -1,0 +1,84 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# Dados financeiros e arquivos locais
+/data/
+*.legacy-category-rules.json
+/work/
+/test-results/
+/playwright-report/
+!.env.example
+/.reanimate/
+
+# Clara XTTS — áudio de referência e venv do sidecar
+/services/clara-xtts/.venv/
+/services/clara-xtts/.uv-cache/
+/services/clara-xtts/.tmp/
+/services/clara-xtts/voices/*
+!/services/clara-xtts/voices/.gitkeep
+/docs/audio-refs/
+
+# Conteudo privado, inclusive fora de data/
+.cursor/
+*.log
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-*
+*.sql
+*.dump
+*.bak
+*.backup
+*.csv
+*.tsv
+*.ofx
+*.qfx
+*.qif
+*.legacy-merchants.json
+exports/
+backups/
+
+__pycache__/
+*.py[cod]
+
