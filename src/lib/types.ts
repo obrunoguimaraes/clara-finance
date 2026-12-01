@@ -1,4 +1,6 @@
-export type Mode = "demo" | "personal";
+export type Mode = "demo" | "personal" | "business";
+/** Espaços com dados reais do usuário (o demo é fictício). */
+export const OWN_DATA_MODES = ["personal", "business"] as const;
 export type TransactionKind = "income" | "expense" | "transfer";
 export type Transaction = {
   id: string;

@@ -117,6 +117,29 @@ CLARA_XTTS_WITH_DEV=true
 
 Sem `NEXT_PUBLIC_CLARA_XTTS=true`, o modo voz não chama o XTTS. O modelo XTTS é pesado (~2 GB) e usa CPU/GPU local; na primeira execução pode demorar a baixar.
 
+### Clara com IA (opcional)
+
+Por padrão a Clara é um agente local: reconhece um conjunto fixo de perguntas e não envia nada para fora. Com a IA ligada, ela passa a responder perguntas livres sobre os seus dados ("quanto gastei com iFood nos últimos 3 meses?", "estou gastando mais que no mês passado?") usando o Claude, da Anthropic.
+
+1. Crie uma chave em [platform.claude.com](https://platform.claude.com/settings/keys).
+2. Em `.env.local`:
+
+```dotenv
+CLARA_AI=true
+ANTHROPIC_API_KEY=sua_chave
+```
+
+3. Reinicie o app.
+
+Como funciona:
+
+- Navegar entre telas ("abre metas"), concluir ou desfazer meta, `/help` e pedidos de excluir ou sincronizar continuam no agente local, sem chamar a IA. Se o pedido de tela vier com uma pergunta ("mostra meus lançamentos do Uber"), vai para a IA, que abre a tela e responde.
+- As demais perguntas vão para `POST /api/clara/chat`. O servidor dá ao modelo ferramentas **somente leitura**: visão geral (contas, investimentos, metas, recorrências), busca de lançamentos com filtros, gastos por categoria num intervalo, os cartões visuais do chat e abrir uma tela. A IA não cria, edita nem exclui registros.
+- **Privacidade:** a pergunta, o histórico recente da conversa e o resultado das ferramentas (descrições, valores, datas, nomes de contas e metas) são enviados à API da Anthropic. A chave fica no servidor. Use a IA só se estiver de acordo com isso; no modo **Dados fictícios** apenas dados de exemplo são enviados.
+- Se a chamada falhar (sem rede, chave inválida, limite de uso), a Clara responde pelo agente local e avisa.
+- **Limite de uso:** no máximo 10 perguntas por minuto e 200 por dia, para proteger a chave (por exemplo, com `ALLOW_LAN_ACCESS`). Ajuste com `CLARA_AI_MAX_PER_MINUTE` e `CLARA_AI_MAX_PER_DAY`. A contagem fica na memória do servidor: reiniciar zera o dia, e na Vercel cada instância conta separado.
+- Opcionais: `CLARA_AI_MODEL` (padrão `claude-opus-5-5`) e `CLARA_AI_EFFORT` (`low`, `medium` ou `high`; padrão `medium`). Recusas do modelo por política usam o fallback padrão do servidor da Anthropic.
+
 ### Configurar o Logo.dev (opcional)
 
 O Logo.dev fornece logos de instituições, estabelecimentos e algumas empresas exibidas no painel de mercado. O aplicativo funciona sem essa integração: o demo e o preview usam PNGs locais em `public/institutions`, `public/merchants` e `public/market` (regeneráveis com `scripts/download-demo-logos.mjs`). O símbolo do Sicredi continua sendo o arquivo oficial da marca.
@@ -145,6 +168,17 @@ Se ativar **Allowed domains only** no dashboard, cadastre os hosts usados para a
 - Contas: saldos e cartões importados, conexões e erros/estado da última sincronização.
 - Tema claro/escuro, ocultação de valores e navegação responsiva.
 - SQLite com WAL, migrações versionadas, chaves estrangeiras e valores inteiros em centavos.
+- Espaços **Pessoal** e **Empresa**, com troca no topo da barra lateral.
+
+## Espaço da empresa
+
+O seletor **Pessoal | Empresa**, no topo da barra lateral, alterna entre dois conjuntos de dados reais no mesmo banco. Lançamentos, contas, conexões, categorias, regras, metas, investimentos e planejamento de um espaço não aparecem no outro. **Dados fictícios** continua separado dos dois e tem prioridade quando ligado.
+
+- O espaço da empresa começa vazio, com categorias próprias: Receita de serviços, Outras receitas, Impostos, Pró-labore, Folha e encargos, Fornecedores, Aluguel e escritório, Contabilidade, Marketing e as genéricas (Software, Taxas, Transferências, Sem categoria...). Todas podem ser editadas.
+- O painel é o mesmo do pessoal. O resultado do mês (entradas menos saídas) corresponde ao lucro de caixa da empresa.
+- Conexões da Pluggy pertencem ao espaço em que foram cadastradas, e a sincronização grava os dados nele. O limite de cinco conexões do uso pessoal vale para os dois espaços somados. Confirme no Meu Pluggy se o banco da empresa (conta CNPJ) está disponível; sem isso, registre os lançamentos manualmente.
+- A Clara com IA sabe qual espaço está aberto e consulta só os dados dele. Trocar de espaço limpa a conversa.
+- Ainda é um app de uma pessoa, sem login: o espaço da empresa é para você analisar o dinheiro da empresa, não para a equipe operar.
 
 ## Conectar o Meu Pluggy (uso pessoal)
 

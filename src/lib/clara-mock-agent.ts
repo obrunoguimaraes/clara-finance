@@ -266,7 +266,7 @@ function viewLabel(view: ClaraView) {
 }
 
 /** UI SDK: press the sidebar control registered as `Abrir {tela}`. */
-function openViewSteps(view: ClaraView): AgentStep[] | undefined {
+export function openViewSteps(view: ClaraView): AgentStep[] | undefined {
   if (view === "clara") return undefined;
   return [{ ref: `Abrir ${viewLabel(view)}`, action: "press" }];
 }
@@ -368,6 +368,51 @@ export function wantsUndo(message: string) {
       message,
     ) || /^\/undo\b/i.test(message.trim())
   );
+}
+
+/**
+ * Pedidos que ficam sempre no agente local: mexem na interface (navegar,
+ * concluir meta, desfazer), mostram a ajuda ou são recusados por segurança.
+ * O resto pode ir para a Clara com IA, quando ligada.
+ */
+export function isLocalIntent(message: string) {
+  const text = message.trim();
+  return (
+    !text ||
+    text.startsWith("/") ||
+    destructiveRequest(text) ||
+    wantsHelp(text) ||
+    wantsUndo(text) ||
+    wantsCompleteGoal(text) ||
+    wantsFocusComposer(text) ||
+    (matchOpenView(text) !== null && isPureNavigation(text))
+  );
+}
+
+const NAV_VERBS = new RegExp(String.raw`\b(?:${GO_TO}|volta|voltar)\b`, "gi");
+const VIEW_NOUNS =
+  /\b(?:contas?|visao\s+geral|inicio|dashboard|lancamentos?|extrato|transacoes|recorrentes?|investimentos?|metas?|categorias?|clara|agente|conversa)\b/g;
+const NAV_FILLERS = new Set([
+  "me", "eu", "a", "o", "os", "as", "um", "uma", "e", "de", "da", "do",
+  "das", "dos", "pra", "para", "pro", "por", "favor", "tela", "aba",
+  "pagina", "meu", "meus", "minha", "minhas", "ai", "aqui", "agora", "la",
+  "ali", "ver", "quero", "pode", "voce", "vc", "so", "ok", "rapidinho",
+  "obrigado", "obrigada", "tudo", "isso",
+]);
+
+/**
+ * Pedido só de navegação ("abre metas", "me leva pra visão geral").
+ * Se sobrar conteúdo além do verbo, da tela e de palavras de ligação
+ * ("mostra meus lançamentos do uber"), há uma pergunta junto.
+ */
+export function isPureNavigation(message: string) {
+  const rest = normalize(message)
+    .replace(NAV_VERBS, " ")
+    .replace(VIEW_NOUNS, " ")
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter((word) => word && !NAV_FILLERS.has(word));
+  return rest.length === 0;
 }
 
 /** Classifies the user message and returns a persona reply plus optional nav/UI steps. */

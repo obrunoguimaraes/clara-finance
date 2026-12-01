@@ -1,4 +1,11 @@
 const { execFileSync } = require("node:child_process");
+// Sem repositório git (deploy na Vercel, ZIP baixado): não há hook a instalar.
+try {
+  execFileSync("git", ["rev-parse", "--git-dir"], { stdio: "ignore" });
+} catch {
+  console.log("Sem repositorio git: hook pre-commit nao instalado.");
+  process.exit(0);
+}
 try {
   const current = execFileSync("git", ["config", "--get", "core.hooksPath"], {
     encoding: "utf8",

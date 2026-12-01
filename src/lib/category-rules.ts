@@ -37,7 +37,7 @@ export function initializeCategoryRules(
       ALTER TABLE categories ADD COLUMN taxonomy_key TEXT;
       CREATE TABLE category_rules (
         id TEXT PRIMARY KEY,
-        mode TEXT NOT NULL CHECK(mode IN ('personal','demo')),
+        mode TEXT NOT NULL CHECK(mode IN ('personal','demo','business')),
         category_id TEXT NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
         match_text TEXT NOT NULL,
         match_key TEXT NOT NULL,

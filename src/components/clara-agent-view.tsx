@@ -89,8 +89,16 @@ export function ClaraAgentView({
   mutate,
 }: ClaraAgentViewProps) {
   const reduceMotion = useReducedMotion();
-  const { messages, pending, presentation, voiceMode, send, clearMessages } =
-    useClaraAgentChat({ data, currentView, onNavigate, mutate });
+  const {
+    messages,
+    pending,
+    streamingId,
+    status,
+    presentation,
+    voiceMode,
+    send,
+    clearMessages,
+  } = useClaraAgentChat({ data, currentView, onNavigate, mutate });
   const [draft, setDraft] = useState("");
   const [composerH, setComposerH] = useState(88);
   const [liftY, setLiftY] = useState(0);
@@ -229,9 +237,14 @@ export function ClaraAgentView({
                 </div>
               ),
             )}
-            {pending ? (
+            {pending && !streamingId ? (
               <div className="clara-agent-turn">
                 <ClaraAgentThinking />
+                {status ? (
+                  <p className="clara-agent-status" aria-live="polite">
+                    {status}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </div>

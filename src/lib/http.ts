@@ -39,7 +39,7 @@ export function modeOf(request: NextRequest): Mode {
       403,
     );
   const mode = request.nextUrl.searchParams.get("mode") || "personal";
-  if (mode !== "personal" && mode !== "demo")
+  if (mode !== "personal" && mode !== "demo" && mode !== "business")
     throw new AppError("Modo inválido.");
   return mode;
 }

@@ -29,7 +29,7 @@ export function initializeMerchantAssets(
     : [];
   database.transaction(() => {
     database.exec(`CREATE TABLE IF NOT EXISTS merchant_assets (
-      mode TEXT NOT NULL CHECK(mode IN ('personal','demo')),
+      mode TEXT NOT NULL CHECK(mode IN ('personal','demo','business')),
       match_text TEXT NOT NULL,
       image_data TEXT NOT NULL,
       PRIMARY KEY(mode, match_text)
