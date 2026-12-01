@@ -42,7 +42,10 @@ export function createClaraAiLimiter({
         return {
           ok: false,
           reason: "day",
-          retryAfterSeconds: Math.max(1, Math.ceil((midnight.getTime() - at) / 1000)),
+          retryAfterSeconds: Math.max(
+            1,
+            Math.ceil((midnight.getTime() - at) / 1000),
+          ),
         };
       }
       recent = recent.filter((time) => at - time < 60_000);
@@ -50,7 +53,10 @@ export function createClaraAiLimiter({
         return {
           ok: false,
           reason: "minute",
-          retryAfterSeconds: Math.max(1, Math.ceil((recent[0] + 60_000 - at) / 1000)),
+          retryAfterSeconds: Math.max(
+            1,
+            Math.ceil((recent[0] + 60_000 - at) / 1000),
+          ),
         };
       }
       recent.push(at);
@@ -76,7 +82,10 @@ export function claraAiLimiter() {
       process.env.CLARA_AI_MAX_PER_MINUTE,
       CLARA_AI_DEFAULT_PER_MINUTE,
     ),
-    perDay: positiveInt(process.env.CLARA_AI_MAX_PER_DAY, CLARA_AI_DEFAULT_PER_DAY),
+    perDay: positiveInt(
+      process.env.CLARA_AI_MAX_PER_DAY,
+      CLARA_AI_DEFAULT_PER_DAY,
+    ),
   });
   return shared;
 }

@@ -12,6 +12,7 @@ import {
 } from "../src/lib/clara-ai-tools";
 import { isLocalIntent, isPureNavigation } from "../src/lib/clara-mock-agent";
 import { createClaraAiLimiter } from "../src/lib/clara-ai-limit";
+import { readClaraStream } from "../src/lib/clara-ai-stream";
 
 function tx(partial: Partial<Transaction> & Pick<Transaction, "id">): Transaction {
   return {
@@ -234,4 +235,66 @@ test("limite diário recusa até virar o dia e recusas não contam", () => {
   }
   day = "2026-12-01";
   assert.equal(limiter.take().ok, true);
+});
+
+function ndjson(...events: object[]) {
+  return events.map((event) => JSON.stringify(event)).join("\n") + "\n";
+}
+
+function streamOf(chunks: string[]) {
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+      controller.close();
+    },
+  });
+}
+
+test("streaming junta pedaços partidos no meio da linha e do acento", async () => {
+  const snapshots: string[] = [];
+  const lines = ndjson(
+    { type: "text", delta: "Olá, " },
+    { type: "text", delta: "meu bem" },
+    { type: "done", reply: "Olá, meu bem.", view: "goals" },
+  );
+  const bytes = new TextEncoder().encode(lines);
+  // Cortes no meio do JSON e no meio do "á" (2 bytes em UTF-8).
+  const accent = bytes.indexOf(0xc3);
+  const cuts = [5, accent + 1, 40, 61];
+  const parts: Uint8Array[] = [];
+  let last = 0;
+  for (const cut of [...cuts, bytes.length]) {
+    parts.push(bytes.slice(last, cut));
+    last = cut;
+  }
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const part of parts) controller.enqueue(part);
+      controller.close();
+    },
+  });
+  const final = await readClaraStream(body, (text) => snapshots.push(text));
+  assert.deepEqual(snapshots, ["Olá, ", "Olá, meu bem"]);
+  assert.equal(final.reply, "Olá, meu bem.");
+  assert.equal(final.view, "goals");
+});
+
+test("streaming propaga erro do servidor e fluxo interrompido", async () => {
+  await assert.rejects(
+    readClaraStream(
+      streamOf([
+        ndjson(
+          { type: "text", delta: "Oi" },
+          { type: "error", error: "Falhou." },
+        ),
+      ]),
+      () => {},
+    ),
+    /Falhou\./,
+  );
+  await assert.rejects(
+    readClaraStream(streamOf([ndjson({ type: "text", delta: "Oi" })]), () => {}),
+    /interrompida/,
+  );
 });

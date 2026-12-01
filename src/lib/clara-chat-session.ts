@@ -1,8 +1,5 @@
 import type { ClaraAgentCard } from "@/lib/clara-agent-insights";
-import type {
-  ClaraSuggestion,
-  ClaraUndoEntry,
-} from "@/lib/clara-mock-agent";
+import type { ClaraSuggestion, ClaraUndoEntry } from "@/lib/clara-mock-agent";
 
 type ChatRole = "user" | "assistant" | "voice";
 
@@ -25,6 +22,8 @@ export type ClaraAgentStore = {
   suggestions: ClaraSuggestion[];
   presentation: ClaraPresentation;
   pending: boolean;
+  /** Mensagem da Clara que está chegando em partes (streaming). */
+  streamingId: string | null;
   voiceMode: boolean;
   lastUndo: ClaraUndoEntry | null;
 };
@@ -34,6 +33,7 @@ let store: ClaraAgentStore = {
   suggestions: [],
   presentation: "inline",
   pending: false,
+  streamingId: null,
   voiceMode: false,
   lastUndo: null,
 };
@@ -72,6 +72,22 @@ export function appendClaraChatMessages(...rows: ClaraChatMessage[]) {
   const messages = [...store.messages, ...rows];
   patch({ messages });
   return messages;
+}
+
+/** Atualiza a mensagem com o mesmo id ou acrescenta no fim. */
+export function upsertClaraChatMessage(row: ClaraChatMessage) {
+  const index = store.messages.findIndex((item) => item.id === row.id);
+  const messages =
+    index < 0
+      ? [...store.messages, row]
+      : store.messages.map((item, i) => (i === index ? row : item));
+  patch({ messages });
+  return messages;
+}
+
+export function setClaraStreamingId(streamingId: string | null) {
+  if (store.streamingId === streamingId) return;
+  patch({ streamingId });
 }
 
 function nextVoiceId(prefix: string) {
@@ -150,6 +166,7 @@ export function openClaraAgentNewFloatChat() {
     messages: [],
     suggestions: [],
     pending: false,
+    streamingId: null,
     voiceMode: false,
     presentation: "float",
     lastUndo: null,

@@ -79,7 +79,7 @@ export function ClaraAgentFloat({
 }: ClaraAgentFloatProps) {
   const reduceMotion = useReducedMotion();
   const panelId = useId();
-  const { messages, presentation, pending, voiceMode, send } =
+  const { messages, presentation, pending, streamingId, voiceMode, send } =
     useClaraAgentChat({ data, currentView, onNavigate, mutate });
   const [draft, setDraft] = useState("");
   const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
@@ -398,7 +398,7 @@ export function ClaraAgentFloat({
                       </div>
                     ),
                   )}
-                  {pending ? (
+                  {pending && !streamingId ? (
                     <div className="clara-agent-turn is-compact">
                       <ClaraAgentThinking compact />
                     </div>

@@ -80,6 +80,7 @@ function toolResult(value: unknown) {
 function buildTools(data: FinanceData, out: ClaraAiResult) {
   return [
     betaZodTool({
+      eager_input_streaming: true,
       name: "visao_geral",
       description:
         "Lista contas (saldos), investimentos, metas, recorrências, categorias existentes e conexões bancárias. Inclui a data de hoje.",
@@ -87,6 +88,7 @@ function buildTools(data: FinanceData, out: ClaraAiResult) {
       run: () => toolResult(financeOverview(data)),
     }),
     betaZodTool({
+      eager_input_streaming: true,
       name: "buscar_lancamentos",
       description:
         "Busca lançamentos. Filtros opcionais: texto (parte da descrição, ignora acento e caixa), categoria (nome exato), tipo (income=entrada, expense=saída, transfer=transferência), situacao (paid/pending), de/ate (AAAA-MM-DD, inclusivos), ordenar (data ou valor), limite (1-50, padrão 20). Retorna totais em BRL de todos os encontrados, não só dos mostrados.",
@@ -94,6 +96,7 @@ function buildTools(data: FinanceData, out: ClaraAiResult) {
       run: (input) => toolResult(searchTransactions(data, input)),
     }),
     betaZodTool({
+      eager_input_streaming: true,
       name: "gastos_por_categoria",
       description:
         "Soma das saídas em BRL por categoria entre duas datas (AAAA-MM-DD, inclusivas), com percentual e quantidade.",
@@ -101,6 +104,7 @@ function buildTools(data: FinanceData, out: ClaraAiResult) {
       run: (input) => toolResult(spendByCategory(data, input)),
     }),
     betaZodTool({
+      eager_input_streaming: true,
       name: "mostrar_cartao",
       description:
         "Mostra um cartão visual no chat e devolve os números dele. tipo: saldos, patrimonio, ritmo_do_mes (quanto ainda dá pra gastar), resumo_do_mes, contas_a_pagar, recorrentes, gastos_por_categoria (aceita categoria em foco), metas, maior_gasto. mes: AAAA-MM, padrão mês atual.",
@@ -113,6 +117,7 @@ function buildTools(data: FinanceData, out: ClaraAiResult) {
       },
     }),
     betaZodTool({
+      eager_input_streaming: true,
       name: "abrir_tela",
       description:
         "Abre uma tela do app: dashboard (visão geral), transactions (lançamentos), recurring (recorrentes), investments, goals (metas), categories, accounts (contas).",
@@ -148,10 +153,12 @@ let client: Anthropic | null = null;
 export async function runClaraAi(
   data: FinanceData,
   request: ClaraChatRequest,
+  onText?: (delta: string) => void,
 ): Promise<ClaraAiResult> {
   client ??= new Anthropic();
   const out: ClaraAiResult = { reply: "" };
-  const final = await client.beta.messages.toolRunner({
+  const runner = client.beta.messages.toolRunner({
+    stream: true,
     model: process.env.CLARA_AI_MODEL || DEFAULT_MODEL,
     max_tokens: 16000,
     max_iterations: 8,
@@ -166,6 +173,18 @@ export async function runClaraAi(
     tools: buildTools(data, out),
     messages: buildMessages(request),
   });
+
+  let final: Anthropic.Beta.BetaMessage | null = null;
+  for await (const stream of runner) {
+    if (onText) {
+      stream.on("text", (delta) => onText(delta.replaceAll("—", ",")));
+    }
+    final = await stream.finalMessage();
+    // Recusa ou corte por tamanho: não roda as ferramentas desse turno.
+    if (final.stop_reason === "refusal" || final.stop_reason === "max_tokens")
+      break;
+  }
+  if (!final) throw new Error("A Clara com IA não devolveu resposta.");
 
   if (final.stop_reason === "refusal") {
     return {

@@ -8,6 +8,27 @@ import { apiError, AppError, guardWrite, modeOf } from "@/lib/http";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
+/** Erros da Anthropic em mensagem e status para o cliente. */
+function aiFailure(error: unknown): { error: string; status: number } | null {
+  if (error instanceof Anthropic.AuthenticationError)
+    return { error: "Chave da Anthropic ausente ou inválida.", status: 502 };
+  if (error instanceof Anthropic.RateLimitError)
+    return {
+      error: "Limite de uso da Anthropic atingido. Tente em instantes.",
+      status: 429,
+    };
+  if (error instanceof Anthropic.APIError) {
+    console.error("Falha na Clara com IA", error.status);
+    return { error: "A Clara com IA não respondeu agora.", status: 502 };
+  }
+  return null;
+}
+
+/**
+ * Com `Accept: application/x-ndjson`, responde em eventos por linha:
+ * {type:"text",delta} enquanto o texto chega, depois {type:"done",...}
+ * ou {type:"error",error}. Sem isso, responde JSON único.
+ */
 export async function POST(request: NextRequest) {
   try {
     guardWrite(request);
@@ -29,28 +50,51 @@ export async function POST(request: NextRequest) {
           headers: { "Retry-After": String(limit.retryAfterSeconds) },
         },
       );
-    const result = await runClaraAi(getData(mode), body);
-    return NextResponse.json(result, {
-      headers: { "Cache-Control": "no-store" },
+    const data = getData(mode);
+
+    if (!request.headers.get("accept")?.includes("application/x-ndjson")) {
+      const result = await runClaraAi(data, body);
+      return NextResponse.json(result, {
+        headers: { "Cache-Control": "no-store" },
+      });
+    }
+
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (event: object) =>
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        try {
+          const result = await runClaraAi(data, body, (delta) =>
+            send({ type: "text", delta }),
+          );
+          send({ type: "done", ...result });
+        } catch (error) {
+          const failure = aiFailure(error);
+          if (!failure) console.error("Falha interna na Clara com IA");
+          send({
+            type: "error",
+            error: failure?.error ?? "A Clara com IA não respondeu agora.",
+          });
+        } finally {
+          controller.close();
+        }
+      },
+    });
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        "Cache-Control": "no-store",
+        "X-Accel-Buffering": "no",
+      },
     });
   } catch (error) {
-    if (error instanceof Anthropic.AuthenticationError)
+    const failure = aiFailure(error);
+    if (failure)
       return NextResponse.json(
-        { error: "Chave da Anthropic ausente ou inválida." },
-        { status: 502 },
+        { error: failure.error },
+        { status: failure.status },
       );
-    if (error instanceof Anthropic.RateLimitError)
-      return NextResponse.json(
-        { error: "Limite de uso da Anthropic atingido. Tente em instantes." },
-        { status: 429 },
-      );
-    if (error instanceof Anthropic.APIError) {
-      console.error("Falha na Clara com IA", error.status);
-      return NextResponse.json(
-        { error: "A Clara com IA não respondeu agora." },
-        { status: 502 },
-      );
-    }
     return apiError(error);
   }
 }

@@ -11,10 +11,13 @@ import {
   setClaraChatMessages,
   setClaraLastUndo,
   setClaraPending,
+  setClaraStreamingId,
   setClaraSuggestions,
   subscribeClaraAgentStore,
+  upsertClaraChatMessage,
   type ClaraChatMessage,
 } from "@/lib/clara-chat-session";
+import { readClaraStream } from "@/lib/clara-ai-stream";
 import {
   isLocalIntent,
   openViewSteps,
@@ -38,6 +41,7 @@ type ChatTurn = { role: "user" | "assistant"; text: string };
 async function runClara(
   input: ClaraMockInput,
   history: ChatTurn[],
+  onText: (snapshot: string) => void,
 ): Promise<ClaraMockResult> {
   if (claraAiAvailable === false || isLocalIntent(input.message)) {
     return runClaraMock(input);
@@ -45,36 +49,41 @@ async function runClara(
   try {
     const response = await fetch(`/api/clara/chat?mode=${input.data.mode}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: history, currentView: input.currentView }),
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/x-ndjson",
+      },
+      body: JSON.stringify({
+        messages: history,
+        currentView: input.currentView,
+      }),
     });
     if (response.status === 503) {
       claraAiAvailable = false;
       return runClaraMock(input);
     }
-    const body = (await response.json()) as {
-      reply?: string;
-      card?: ClaraMockResult["card"];
-      view?: ClaraView;
-      error?: string;
-    };
-    if (!response.ok || !body.reply) {
+    if (!response.ok || !response.body) {
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string;
+      };
       throw new Error(body.error || "A Clara com IA não respondeu agora.");
     }
+    const final = await readClaraStream(response.body, onText);
     claraAiAvailable = true;
     return {
-      reply: body.reply,
-      card: body.card,
-      view: body.view,
-      steps: body.view ? openViewSteps(body.view) : undefined,
+      reply: final.reply,
+      card: final.card,
+      view: final.view,
+      steps: final.view ? openViewSteps(final.view) : undefined,
     };
   } catch (error) {
     const local = await runClaraMock(input);
     const reason =
       error instanceof Error ? error.message : "A Clara com IA falhou.";
-    return { ...local, reply: `${reason} Respondi pelo modo simples.
-
-${local.reply}` };
+    return {
+      ...local,
+      reply: `${reason} Respondi pelo modo simples.\n\n${local.reply}`,
+    };
   }
 }
 
@@ -158,6 +167,7 @@ export function useClaraAgentChat({
     setClaraChatMessages([]);
     setClaraSuggestions([]);
     setClaraLastUndo(null);
+    setClaraStreamingId(null);
     setClaraPending(false);
   }, []);
 
@@ -186,6 +196,7 @@ export function useClaraAgentChat({
           ),
           { role: "user" as const, text: text.slice(0, 4000) },
         ];
+        const assistantId = nextId();
         const result = await runClara(
           {
             message: text,
@@ -194,14 +205,23 @@ export function useClaraAgentChat({
             lastUndo: store.lastUndo,
           },
           history,
+          (snapshot) => {
+            setClaraStreamingId(assistantId);
+            upsertClaraChatMessage({
+              id: assistantId,
+              role: "assistant",
+              text: snapshot,
+            });
+          },
         );
-        const assistantMessage: ClaraChatMessage = {
-          id: nextId(),
+        // Troca o texto parcial pela resposta final (com cartão, se houver).
+        upsertClaraChatMessage({
+          id: assistantId,
           role: "assistant",
           text: result.reply,
           card: result.card,
-        };
-        appendClaraChatMessages(assistantMessage);
+        });
+        setClaraStreamingId(null);
 
         const changingView = Boolean(
           result.view && result.view !== currentView,
@@ -289,6 +309,7 @@ export function useClaraAgentChat({
 
         return result.reply;
       } finally {
+        setClaraStreamingId(null);
         setClaraPending(false);
       }
     },
