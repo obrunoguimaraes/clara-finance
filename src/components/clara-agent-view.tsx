@@ -93,6 +93,7 @@ export function ClaraAgentView({
     messages,
     pending,
     streamingId,
+    status,
     presentation,
     voiceMode,
     send,
@@ -239,6 +240,11 @@ export function ClaraAgentView({
             {pending && !streamingId ? (
               <div className="clara-agent-turn">
                 <ClaraAgentThinking />
+                {status ? (
+                  <p className="clara-agent-status" aria-live="polite">
+                    {status}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </div>

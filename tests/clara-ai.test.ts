@@ -298,3 +298,23 @@ test("streaming propaga erro do servidor e fluxo interrompido", async () => {
     /interrompida/,
   );
 });
+
+test("streaming entrega etapas antes do texto e não mistura com a resposta", async () => {
+  const statuses: string[] = [];
+  const snapshots: string[] = [];
+  const final = await readClaraStream(
+    streamOf([
+      ndjson(
+        { type: "status", status: "Buscando lançamentos…" },
+        { type: "status", status: "Montando o cartão…" },
+        { type: "text", delta: "Pronto." },
+        { type: "done", reply: "Pronto." },
+      ),
+    ]),
+    (text) => snapshots.push(text),
+    (status) => statuses.push(status),
+  );
+  assert.deepEqual(statuses, ["Buscando lançamentos…", "Montando o cartão…"]);
+  assert.deepEqual(snapshots, ["Pronto."]);
+  assert.equal(final.reply, "Pronto.");
+});

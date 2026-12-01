@@ -77,8 +77,28 @@ function toolResult(value: unknown) {
   return JSON.stringify(value);
 }
 
-function buildTools(data: FinanceData, out: ClaraAiResult) {
-  return [
+/** Etapa mostrada no chat enquanto a ferramenta roda. */
+const TOOL_STATUS: Record<string, string> = {
+  visao_geral: "Consultando contas e metas…",
+  buscar_lancamentos: "Buscando lançamentos…",
+  gastos_por_categoria: "Somando gastos por categoria…",
+  mostrar_cartao: "Montando o cartão…",
+  abrir_tela: "Abrindo a tela…",
+};
+
+export type ClaraAiHandlers = {
+  /** Texto da resposta em partes (só chega em partes quando nenhuma ferramenta rodou). */
+  onText?: (delta: string) => void;
+  /** Etapa atual, emitida quando uma ferramenta começa. */
+  onStatus?: (status: string) => void;
+};
+
+function buildTools(
+  data: FinanceData,
+  out: ClaraAiResult,
+  onStatus?: (status: string) => void,
+) {
+  return withStatus(onStatus, [
     betaZodTool({
       eager_input_streaming: true,
       name: "visao_geral",
@@ -127,7 +147,20 @@ function buildTools(data: FinanceData, out: ClaraAiResult) {
         return toolResult({ aberta: input.tela });
       },
     }),
-  ];
+  ]);
+}
+
+function withStatus<
+  T extends { name: string; run: (...args: never[]) => unknown },
+>(onStatus: ((status: string) => void) | undefined, tools: T[]): T[] {
+  if (!onStatus) return tools;
+  return tools.map((tool) => ({
+    ...tool,
+    run: ((...args: Parameters<T["run"]>) => {
+      onStatus(TOOL_STATUS[tool.name] ?? "Consultando seus dados…");
+      return tool.run(...args);
+    }) as T["run"],
+  }));
 }
 
 function buildMessages(
@@ -153,7 +186,7 @@ let client: Anthropic | null = null;
 export async function runClaraAi(
   data: FinanceData,
   request: ClaraChatRequest,
-  onText?: (delta: string) => void,
+  { onText, onStatus }: ClaraAiHandlers = {},
 ): Promise<ClaraAiResult> {
   client ??= new Anthropic();
   const out: ClaraAiResult = { reply: "" };
@@ -170,7 +203,7 @@ export async function runClaraAi(
     },
     cache_control: { type: "ephemeral" },
     system: SYSTEM_PROMPT,
-    tools: buildTools(data, out),
+    tools: buildTools(data, out, onStatus),
     messages: buildMessages(request),
   });
 

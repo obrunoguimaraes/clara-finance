@@ -24,6 +24,8 @@ export type ClaraAgentStore = {
   pending: boolean;
   /** Mensagem da Clara que está chegando em partes (streaming). */
   streamingId: string | null;
+  /** Etapa da Clara com IA enquanto espera (ex.: "Buscando lançamentos…"). */
+  status: string | null;
   voiceMode: boolean;
   lastUndo: ClaraUndoEntry | null;
 };
@@ -34,6 +36,7 @@ let store: ClaraAgentStore = {
   presentation: "inline",
   pending: false,
   streamingId: null,
+  status: null,
   voiceMode: false,
   lastUndo: null,
 };
@@ -83,6 +86,11 @@ export function upsertClaraChatMessage(row: ClaraChatMessage) {
       : store.messages.map((item, i) => (i === index ? row : item));
   patch({ messages });
   return messages;
+}
+
+export function setClaraStatus(status: string | null) {
+  if (store.status === status) return;
+  patch({ status });
 }
 
 export function setClaraStreamingId(streamingId: string | null) {
@@ -167,6 +175,7 @@ export function openClaraAgentNewFloatChat() {
     suggestions: [],
     pending: false,
     streamingId: null,
+    status: null,
     voiceMode: false,
     presentation: "float",
     lastUndo: null,

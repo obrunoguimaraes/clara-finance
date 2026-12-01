@@ -26,7 +26,8 @@ function aiFailure(error: unknown): { error: string; status: number } | null {
 
 /**
  * Com `Accept: application/x-ndjson`, responde em eventos por linha:
- * {type:"text",delta} enquanto o texto chega, depois {type:"done",...}
+ * {type:"status",status} quando uma ferramenta começa, {type:"text",delta}
+ * enquanto o texto chega, depois {type:"done",...}
  * ou {type:"error",error}. Sem isso, responde JSON único.
  */
 export async function POST(request: NextRequest) {
@@ -65,9 +66,10 @@ export async function POST(request: NextRequest) {
         const send = (event: object) =>
           controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
         try {
-          const result = await runClaraAi(data, body, (delta) =>
-            send({ type: "text", delta }),
-          );
+          const result = await runClaraAi(data, body, {
+            onText: (delta) => send({ type: "text", delta }),
+            onStatus: (status) => send({ type: "status", status }),
+          });
           send({ type: "done", ...result });
         } catch (error) {
           const failure = aiFailure(error);

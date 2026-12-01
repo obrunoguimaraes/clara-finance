@@ -11,6 +11,7 @@ import {
   setClaraChatMessages,
   setClaraLastUndo,
   setClaraPending,
+  setClaraStatus,
   setClaraStreamingId,
   setClaraSuggestions,
   subscribeClaraAgentStore,
@@ -42,6 +43,7 @@ async function runClara(
   input: ClaraMockInput,
   history: ChatTurn[],
   onText: (snapshot: string) => void,
+  onStatus: (status: string) => void,
 ): Promise<ClaraMockResult> {
   if (claraAiAvailable === false || isLocalIntent(input.message)) {
     return runClaraMock(input);
@@ -68,7 +70,7 @@ async function runClara(
       };
       throw new Error(body.error || "A Clara com IA não respondeu agora.");
     }
-    const final = await readClaraStream(response.body, onText);
+    const final = await readClaraStream(response.body, onText, onStatus);
     claraAiAvailable = true;
     return {
       reply: final.reply,
@@ -168,6 +170,7 @@ export function useClaraAgentChat({
     setClaraSuggestions([]);
     setClaraLastUndo(null);
     setClaraStreamingId(null);
+    setClaraStatus(null);
     setClaraPending(false);
   }, []);
 
@@ -206,6 +209,7 @@ export function useClaraAgentChat({
           },
           history,
           (snapshot) => {
+            setClaraStatus(null);
             setClaraStreamingId(assistantId);
             upsertClaraChatMessage({
               id: assistantId,
@@ -213,6 +217,7 @@ export function useClaraAgentChat({
               text: snapshot,
             });
           },
+          setClaraStatus,
         );
         // Troca o texto parcial pela resposta final (com cartão, se houver).
         upsertClaraChatMessage({
@@ -310,6 +315,7 @@ export function useClaraAgentChat({
         return result.reply;
       } finally {
         setClaraStreamingId(null);
+        setClaraStatus(null);
         setClaraPending(false);
       }
     },

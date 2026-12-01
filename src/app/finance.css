@@ -5226,6 +5226,13 @@ html:not(.dark) .clara-agent-float-body {
   display: flex;
   justify-content: center;
 }
+/* Etapa da Clara com IA enquanto espera ("Buscando lançamentos…"). */
+.clara-agent-status {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
 .clara-agent-voice-slot.is-tight {
   margin-top: -4px;
 }
